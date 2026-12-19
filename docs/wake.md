@@ -75,7 +75,8 @@ the structures itself. The beamer's host-side acceptance gate demands a
 complete, well-formed advertisement (see [mechanism.md](mechanism.md)), so
 byte fidelity — and therefore wake success — is unproven on this path. An
 experimental backend lives on the `experiment/dbus-advertising` branch
-(`docs/experiment-dbus-advertising.md` there); it is not merged, and the
+([docs/experiment-dbus-advertising.md](experiment-dbus-advertising.md));
+it is not merged, and the
 `hcitool` route remains the default.
 
 Nothing needs restoring afterwards: the adapter's address was never changed,
