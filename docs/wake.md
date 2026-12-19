@@ -30,13 +30,53 @@ wakes start one past it.
 python3 tools/jmgo_wake.py
 ```
 
-**Privileges:** the tool calls `sudo -n hcitool` internally — configure
-passwordless sudo for `hcitool` (preferred), or run the tool itself under
-`sudo`. Beware: under `sudo`, `HOME` becomes `/root`, so the default state
-file (`~/.cache/jmgo-powerctl/wake-counter`) lands in root's home and later
-non-root runs cannot see it — every invocation re-sweeps (~12 min). If you
-run the whole tool under sudo, set `[wake] state_path` in `config.toml` to an
-absolute, user-owned path.
+### Privileges: why, and the no-root options
+
+**Why any privilege at all:** the four `hcitool cmd` calls talk to the
+controller over a raw HCI socket, and the kernel requires `CAP_NET_ADMIN` for
+that. There is no unprivileged API that sends a byte-exact advertisement.
+Everything else in the toolchain runs unprivileged: the counter state file,
+the TCP 9005 probe, and the sleep and status tools (plain TCP and ping).
+
+**Tier 1 — passwordless sudo for `hcitool` (recommended).** One line, once,
+via `sudo visudo -f /etc/sudoers.d/jmgo-hcitool`:
+
+```bash
+youruser ALL=(root) NOPASSWD: /usr/bin/hcitool
+```
+
+The tool already calls `sudo -n hcitool`, so with this rule it runs with no
+prompts and no root shell. (Beware: under `sudo`, `HOME` becomes `/root`, so
+the default state file (`~/.cache/jmgo-powerctl/wake-counter`) lands in
+root's home and later non-root runs cannot see it — every invocation
+re-sweeps (~12 min). If you run the whole tool under sudo, set
+`[wake] state_path` in `config.toml` to an absolute, user-owned path.)
+
+**Tier 2 — filesystem capability on `hcitool` (no sudo at runtime).** Grant
+the capability to the binary once:
+
+```bash
+sudo setcap cap_net_admin+ep /usr/bin/hcitool
+```
+
+Plain `hcitool cmd` then works from any account, and the same proven bytes go
+on air. Two caveats, stated honestly: (a) the capability is wiped whenever
+the `bluez` package is updated — re-apply after upgrades (keep a post-upgrade
+note, or add a small systemd oneshot if you want it automatic); (b) it grants
+raw HCI access to every local user through that binary — fine for a
+single-user Pi, think twice on multi-user boxes.
+
+**Tier 3 — why there is no unprivileged default (BlueZ D-Bus).** BlueZ's
+`LEAdvertisement1` D-Bus API is the upstream-blessed unprivileged route (and
+`hcitool` is deprecated in newer BlueZ). But BlueZ owns the advertisement's
+flags byte and AD-structure layout: it emits General Discoverable (`0x06`)
+where the real remote emits Limited Discoverable (`0x05`), and it arranges
+the structures itself. The beamer's host-side acceptance gate demands a
+complete, well-formed advertisement (see [mechanism.md](mechanism.md)), so
+byte fidelity — and therefore wake success — is unproven on this path. An
+experimental backend lives on the `experiment/dbus-advertising` branch
+(`docs/experiment-dbus-advertising.md` there); it is not merged, and the
+`hcitool` route remains the default.
 
 Nothing needs restoring afterwards: the adapter's address was never changed,
 and advertising is switched off after every press.

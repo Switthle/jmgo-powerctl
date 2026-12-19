@@ -38,9 +38,10 @@ python3 tools/jmgo_status.py   # is it awake? (ping + port 9005)
 ```
 
 Python ≥ 3.11, standard library only — no third-party dependencies. The wake
-path requires BlueZ's `hcitool` (package `bluez`) with root or passwordless
-sudo for it — see [docs/wake.md](docs/wake.md) for details. (Sleep and status
-are plain TCP and need no special privileges.)
+path requires BlueZ's `hcitool` (package `bluez`) with root, passwordless
+sudo for it, or a filesystem capability (`setcap`) — see
+[docs/wake.md](docs/wake.md) for the trade-offs. (Sleep and status are plain
+TCP and need no special privileges.)
 
 ## Scope
 

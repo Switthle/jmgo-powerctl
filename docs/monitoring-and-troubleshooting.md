@@ -78,6 +78,7 @@ wake-success signal (a resume without completion opens nothing).
 | Watcher blind after a hunt | bluetoothd stop/start kills its scan without killing the process | staleness watchdog in the watcher (reopen after ~45 s of silence); or restart your watcher service |
 | Beamer deaf even to the real remote | deep standby state wedged | let it settle (~1 min); worst case unplug from mains ~10 s — validated as the reset of last resort |
 | `hcitool cmd` hangs the whole script | adapter mid-restart | call with output redirected and after a settle delay; avoid running HCI commands concurrently with bluetoothd restarts |
+| `sudo -n hcitool` fails (permission denied / a password is demanded) | no passwordless-sudo rule for `hcitool` | add the sudoers drop-in from [wake.md](wake.md) (Tier 1) or apply the `setcap` alternative (Tier 2) |
 
 ## Safety notes
 
