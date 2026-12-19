@@ -1,8 +1,16 @@
 # jmgo-powerctl
 
-Hands-free power control (wake + sleep) for a JMGO projector — **validated on
-the JMGO IRIS Ultra** — from any Linux box (reference: Raspberry Pi 4). No
-vendor app, no ADB, no bond keys, no captured frames.
+Hands-free power control (wake + sleep) for the **JMGO IRIS Ultra** projector
+("the beamer") — from any Linux box (reference: Raspberry Pi 4). No vendor
+app, no ADB, no bond keys, no captured frames.
+
+> Developed and validated **exclusively on the JMGO IRIS Ultra** (MTK MT7961
+> standby chipset). Other JMGO models *may* work — the port-9005 control
+> channel is shared protocol across JMGO generations (the N1-series projects
+> use it), and the BLE-wake approach is demonstrated for the N1 series in the
+> related projects below — but nothing in this repo is tested or guaranteed on
+> any other model. If you verify it on another model, an issue reporting your
+> results is welcome.
 
 Two independent control paths, both proven end-to-end:
 
@@ -52,7 +60,7 @@ Accessories on the projector, or just accept the pairing, then read
 - the **port-9005 frames** are public protocol, byte-identical to the
   open-source JMGO control projects;
 - the advertisement layout and manufacturer constants are model constants of
-  this generation.
+  the IRIS Ultra generation.
 
 No packet captures, no ADB, no bond keys, and no scanning of the remote
 required (an optional scanner-app shortcut is noted in
