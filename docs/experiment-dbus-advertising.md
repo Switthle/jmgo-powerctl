@@ -55,6 +55,20 @@ If `RegisterAdvertisement` fails with `org.bluez.Error.NotReady`/`Failed`, the
 adapter is probably powered off — unprivileged users usually cannot power it
 on; run `bluetoothctl power on` once from a privileged/active session first.
 
+**Debugging note (reference Pi, BlueZ 5.82):** `RegisterAdvertisement` is not
+a single call. bluetoothd's gdbus client-watch AddMatches on the client and
+then calls `org.freedesktop.DBus.ObjectManager.GetManagedObjects` on the
+*client's own connection* (at the root path `/`), building the
+LEAdvertisement1 proxy from that tree — or from an `InterfacesAdded` signal —
+before it parses properties, programs the controller and only then replies to
+the original call. A client that serves only `Properties.Get`/`GetAll` never
+gets a proxy; its pending `GetManagedObjects` is answered with NoReply when
+the client gives up, and bluetoothd replies `org.bluez.Error.Failed` to the
+already-abandoned `RegisterAdvertisement` (observed at ~2.01 s). The tool
+therefore answers `GetManagedObjects` (at `/` and its own object path, always
+with the current counter payload) and emits `InterfacesAdded` itself, and
+waits up to 5 s for the registration reply.
+
 ## Observation checklist
 
 - **Flags byte**: `0x06` (General Discoverable — expected from BlueZ) or

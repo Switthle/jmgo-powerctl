@@ -17,6 +17,14 @@ chain, state-file semantics, payload constants and the TCP 9005 success probe
 are shared with the proven tool and imported from it (this file only replaces
 the transport layer).
 
+Transport detail that cost a debugging session (see
+docs/experiment-dbus-advertising.md): BlueZ's RegisterAdvertisement drives a
+gdbus proxy watch on the *client* connection — it calls
+org.freedesktop.DBus.ObjectManager.GetManagedObjects (root path) and expects
+InterfacesAdded/Properties queries to be answered before it builds the
+advertisement and replies. This tool therefore serves the ObjectManager tree
+and emits InterfacesAdded itself, per press.
+
 Docs: docs/experiment-dbus-advertising.md (method, observation checklist,
 results table) and docs/wake.md, section "Privileges", Tier 3 (why there is
 no unprivileged default).
@@ -38,6 +46,9 @@ ADV_PATH = "/jmgo/powerctl/adv"
 ADV_INTERVAL_MS = 20   # LEAdvertisement1 Min/MaxInterval ('u'), milliseconds
 LE_ADV_IFACE = "org.bluez.LEAdvertisement1"
 PROPS_IFACE = "org.freedesktop.DBus.Properties"
+OBJ_MGR_IFACE = "org.freedesktop.DBus.ObjectManager"
+INVALID_ARGS = "org.freedesktop.DBus.Error.InvalidArgs"
+REGISTER_TIMEOUT = 5.0   # bluetoothd may legitimately take > 2 s under load
 
 # Reuse the proven tool's helpers (payload constants, counter state, config
 # handling, port probe). Its user-facing warnings carry its own PROG prefix,
@@ -51,7 +62,7 @@ from jmgo_wake import (CONTROL_PORT, DEFAULT_CONFIG, DEFAULT_INTERVAL,          
 
 # jeepney is imported lazily (see _load_jeepney): --dry-run must work without
 # it. These globals are jeepney 0.9's public API, bound by _load_jeepney().
-DBusAddress = new_method_call = new_method_return = new_error = None
+DBusAddress = new_method_call = new_method_return = new_error = new_signal = None
 DBusErrorResponse = MessageType = HeaderFields = None
 
 _serial = count(0x1000)  # explicit serials; never clash with jeepney's Hello
@@ -133,13 +144,27 @@ def advertisement_spec(mfg):
     }
 
 
+def obj_tree(props):
+    """The client-side ObjectManager tree BlueZ's gdbus proxy watch expects:
+    our one advertisement object with the current properties."""
+    return {ADV_PATH: {LE_ADV_IFACE: props}}
+
+
+def interfaces_added_signal(props):
+    """Build the ObjectManager.InterfacesAdded signal for the advertisement
+    (belt & suspenders for BlueZ proxy paths that build from signals)."""
+    return new_signal(DBusAddress(ADV_PATH, interface=OBJ_MGR_IFACE),
+                      "InterfacesAdded", "oa{sa{sv}}",
+                      (ADV_PATH, {LE_ADV_IFACE: props}))
+
+
 def _load_jeepney():
-    global DBusAddress, new_method_call, new_method_return, new_error
+    global DBusAddress, new_method_call, new_method_return, new_error, new_signal
     global DBusErrorResponse, MessageType, HeaderFields
     try:
         from jeepney import (DBusAddress, DBusErrorResponse, HeaderFields,
                              MessageType, new_error, new_method_call,
-                             new_method_return)
+                             new_method_return, new_signal)
     except ImportError:
         fail("jeepney is missing — pip install jeepney (experimental dependency; "
              "the default backend tools/jmgo_wake.py is stdlib-only)")
@@ -227,12 +252,14 @@ def register_error_hint(name, manager):
     return None
 
 
-def serve_properties(conn, msg, props):
-    """Answer BlueZ's Properties.Get/GetAll on our advertisement object."""
+def serve_calls(conn, msg, props):
+    """Answer the queries BlueZ's proxy watch makes on our connection:
+    Properties.Get/GetAll on the advertisement object, and
+    ObjectManager.GetManagedObjects — BlueZ asks at the root path '/' (and
+    re-calls it at any time), so always answer with the CURRENT props."""
     fields = msg.header.fields
-    if fields.get(HeaderFields.path) != ADV_PATH \
-            or fields.get(HeaderFields.interface) != PROPS_IFACE:
-        return
+    path = fields.get(HeaderFields.path)
+    interface = fields.get(HeaderFields.interface)
     member = fields.get(HeaderFields.member)
 
     def reply(signature, body):
@@ -240,20 +267,24 @@ def serve_properties(conn, msg, props):
                           serial=next(_serial))
 
     def invalid(text):
-        conn.send_message(new_error(msg, "org.freedesktop.DBus.Error.InvalidArgs",
-                                    "s", (text,)), serial=next(_serial))
+        conn.send_message(new_error(msg, INVALID_ARGS, "s", (text,)),
+                          serial=next(_serial))
 
-    if member == "Get":
-        _iface, name = msg.body
-        if name in props:
-            reply("v", (props[name],))
-        else:
-            invalid(f"No such property '{name}'")
-    elif member == "GetAll":
-        if msg.body[0] == LE_ADV_IFACE:
-            reply("a{sv}", (props,))
-        else:
-            invalid(f"No such interface '{msg.body[0]}'")
+    if interface == PROPS_IFACE and path == ADV_PATH:
+        if member == "Get":
+            _iface, name = msg.body
+            if name in props:
+                reply("v", (props[name],))
+            else:
+                invalid(f"No such property '{name}'")
+        elif member == "GetAll":
+            if msg.body[0] == LE_ADV_IFACE:
+                reply("a{sv}", (props,))
+            else:
+                invalid(f"No such interface '{msg.body[0]}'")
+    elif interface == OBJ_MGR_IFACE and member == "GetManagedObjects" \
+            and path in ("/", ADV_PATH):
+        reply("a{oa{sa{sv}}}", (obj_tree(props),))
 
 
 def unregister(conn, manager):
@@ -279,17 +310,20 @@ def unregister(conn, manager):
 
 def press(conn, manager, mfg, interval):
     """One press: fresh registration (carries the updated payload), hold for
-    `interval` seconds while serving property reads, then unregister."""
+    `interval` seconds while serving BlueZ's proxy watch (GetManagedObjects,
+    InterfacesAdded/Properties queries — see serve_calls), then unregister."""
     props = advertisement_spec(mfg)
     reg_serial = send(conn, new_method_call(manager, "RegisterAdvertisement",
                                             "oa{sv}", (ADV_PATH, props)))
-    reg_deadline = time.monotonic() + 2.0
+    send(conn, interfaces_added_signal(props))
+    reg_deadline = time.monotonic() + REGISTER_TIMEOUT
     registered = False
     while not registered:
         remaining = reg_deadline - time.monotonic()
         if remaining <= 0:
             unregister(conn, manager)
-            fail("no reply to RegisterAdvertisement within 2 s")
+            fail(f"no reply to RegisterAdvertisement within "
+                 f"{REGISTER_TIMEOUT:g} s")
         try:
             msg = conn.receive(timeout=remaining)
         except TimeoutError:
@@ -301,7 +335,7 @@ def press(conn, manager, mfg, interval):
                 raise DBusErrorResponse(msg)
             registered = True
         elif msg.header.message_type == MessageType.method_call:
-            serve_properties(conn, msg, props)
+            serve_calls(conn, msg, props)
 
     deadline = time.monotonic() + interval
     while time.monotonic() < deadline:
@@ -310,7 +344,7 @@ def press(conn, manager, mfg, interval):
         except TimeoutError:
             break
         if msg.header.message_type == MessageType.method_call:
-            serve_properties(conn, msg, props)
+            serve_calls(conn, msg, props)
     unregister(conn, manager)
 
 
