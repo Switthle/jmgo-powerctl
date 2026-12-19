@@ -1,15 +1,16 @@
 # Experiment: unprivileged wake via BlueZ D-Bus advertising
 
-> **Status: VALIDATED on the reference unit (2026-12-19).** A single `--once`
-> press woke the beamer from deep standby, and a full hands-free
-> sleep → wake cycle succeeded — unprivileged, no `sudo` anywhere (details in
-> [Results](#results)). Still on the branch `experiment/dbus-advertising`,
-> pending the merge decision; the proven raw-HCI path
-> ([`tools/jmgo_wake.py`](../tools/jmgo_wake.py)) remains the default.
-> Started and validated 2026-12-19. One experimental dependency: jeepney
-> (pure-Python D-Bus client — the default backend stays stdlib-only). The
-> tool is [`tools/jmgo_wake_dbus.py`](../tools/jmgo_wake_dbus.py); background
-> in [wake.md](wake.md), section "Privileges", Tier 3.
+> **Status: VALIDATED on the reference unit (2026-12-19) and promoted to a
+> supported backend (merged via PR #1).** A single `--once` press woke the
+> beamer from deep standby, and a full hands-free sleep → wake cycle
+> succeeded — unprivileged, no `sudo` anywhere (details in
+> [Results](#results)). The tool
+> [`tools/jmgo_wake_dbus.py`](../tools/jmgo_wake_dbus.py) is now the primary
+> wake backend; the direct-HCI route
+> ([`tools/jmgo_wake.py`](../tools/jmgo_wake.py)) remains as the simpler,
+> privileged alternative. This document is the validation record. One
+> dependency: jeepney (pure-Python D-Bus client). Background in
+> [wake.md](wake.md), backends section.
 
 ## Motivation
 
@@ -32,8 +33,8 @@ host-side acceptance gate demands a complete, well-formed advertisement
 On the reference Raspberry Pi 4 (BlueZ 5.82, Cypress CYW43455, beamer in deep
 standby):
 
-1. Install the one experimental dependency (pure Python, no GLib, no asyncio):
-   the default backend stays stdlib-only.
+1. Install the one dependency of the D-Bus backend (pure Python, no GLib, no
+   asyncio): the direct-HCI backend stays stdlib-only.
    ```bash
    python3 -m venv ~/.venvs/jmgo-dbus
    ~/.venvs/jmgo-dbus/bin/pip install jeepney
@@ -171,16 +172,17 @@ proven tool — with no `sudo` anywhere.
   UUIDs → MFG → Appearance order was accepted. New data point for
   [mechanism.md](mechanism.md): the gate checks completeness/content, not
   structure order.
-- Trade-offs vs the proven default ([`tools/jmgo_wake.py`](../tools/jmgo_wake.py)):
-  - one extra dependency (jeepney — the default backend is stdlib-only);
+- Trade-offs vs the direct-HCI backend
+  ([`tools/jmgo_wake.py`](../tools/jmgo_wake.py)):
+  - one extra dependency (jeepney — the direct-HCI backend is stdlib-only);
   - bluetoothd must be running with a powered adapter (the raw-HCI path needs
     neither);
   - BlueZ owns the payload composition — verified benign here (flags `0x05`,
     31 bytes total, byte-identical manufacturer data), but it is behaviour we
     do not control across BlueZ versions.
 
-Honest scope: **one unit, one firmware, one evening** of testing. The proven
-raw-HCI path remains the default until this branch is merged.
+Honest scope: **one unit, one firmware, one evening** of testing. The
+direct-HCI backend remains the simpler, privileged alternative.
 
 ## Open questions
 
@@ -198,12 +200,12 @@ raw-HCI path remains the default until this branch is merged.
 
 ## Rollback
 
-- The experiment **succeeded on the reference unit** (single-press wake +
-  full hands-free sleep → wake cycle). The branch stays open **pending the
-  merge decision**.
-- `main` is unaffected either way: the proven `tools/jmgo_wake.py` (raw HCI
-  via `sudo -n hcitool cmd`) remains the default backend; nothing on this
-  branch changes it.
-- If the merge is declined, this document is the record: the results above
-  (with the trade-offs in the conclusion) are the evidence; the branch can
-  then be archived or deleted without losing anything.
+- This document is the **validation record** of the D-Bus backend: how it was
+  proven on the reference unit (single-press wake + full hands-free
+  sleep → wake cycle) and what BlueZ puts on the air.
+- `main` now carries **both backends** after the merge (PR #1);
+  `tools/jmgo_wake.py` (direct HCI) remains the simpler, privileged
+  alternative.
+- If the D-Bus backend ever misbehaves on a future BlueZ version, the
+  results above are the baseline to compare against — and the direct-HCI
+  backend remains the byte-exact fallback.

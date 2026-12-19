@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Wake a JMGO projector from deep standby over Bluetooth Low Energy.
 
+This is the direct-HCI backend — the simpler, stdlib-only variant with
+byte-exact payload control — but it requires privileged raw-HCI access
+(root, passwordless sudo for hcitool, or setcap; see docs/wake.md). For an
+unprivileged wake, use tools/jmgo_wake_dbus.py (the D-Bus backend).
+
 Validated on a JMGO IRIS Ultra (MediaTek SoC generation). This tool emits,
 from the waking machine's *own* Bluetooth adapter, the exact 31-byte BLE
 advertisement a press of the projector's physical remote emits. The

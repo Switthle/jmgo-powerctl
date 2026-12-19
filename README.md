@@ -2,7 +2,8 @@
 
 Hands-free power control (wake + sleep) for the **JMGO IRIS Ultra** projector
 ("the beamer") — from any Linux box (reference: Raspberry Pi 4). No vendor
-app, no ADB, no bond keys, no captured frames.
+app, no ADB, no bond keys, no captured frames — and no root needed for the
+default wake path.
 
 > Developed and validated **exclusively on the JMGO IRIS Ultra** (MTK MT7961
 > standby chipset). Other JMGO models *may* work — the port-9005 control
@@ -19,6 +20,10 @@ Two independent control paths, both proven end-to-end:
 | **Wake** from deep standby | BLE advertisement cloned from the remote's press fingerprint | your beamer's BT address (one-time pairing) | [docs/wake.md](docs/wake.md) |
 | **Sleep** / power off | TCP 9005 control channel | beamer awake, network reachable | [docs/sleep.md](docs/sleep.md) |
 
+The wake comes in **two backends** — D-Bus (default, **no root**) and direct
+HCI (simpler, byte-exact, needs privileged raw-HCI access) — detailed in
+[docs/wake.md](docs/wake.md).
+
 ## Quick start
 
 ```bash
@@ -32,16 +37,21 @@ Then fill in two values:
 - `[beamer] ip` — the beamer's LAN IP (used by the sleep and status paths).
 
 ```bash
-python3 tools/jmgo_wake.py     # wake from deep standby (needs sudo — see docs/wake.md)
-python3 tools/jmgo_sleep.py    # power off over the port-9005 control channel
-python3 tools/jmgo_status.py   # is it awake? (ping + port 9005)
+python3 -m pip install jeepney            # unprivileged wake backend
+python3 tools/jmgo_wake_dbus.py           # wake from deep standby — no root
+python3 tools/jmgo_sleep.py               # power off
+python3 tools/jmgo_status.py              # awake? (ping + port 9005)
 ```
 
-Python ≥ 3.11, standard library only — no third-party dependencies. The wake
-path requires BlueZ's `hcitool` (package `bluez`) with root, passwordless
-sudo for it, or a filesystem capability (`setcap`) — see
-[docs/wake.md](docs/wake.md) for the trade-offs. (Sleep and status are plain
-TCP and need no special privileges.)
+Alternative: `python3 tools/jmgo_wake.py` — the direct-HCI backend, simpler
+and stdlib-only with byte-exact payload control — **but it requires
+privileged raw-HCI access** (root, passwordless sudo for `hcitool`, or
+`setcap`); see [docs/wake.md](docs/wake.md).
+
+Python ≥ 3.11. Sleep and status are stdlib-only; the D-Bus wake backend adds
+`jeepney` — the project's one dependency, needed for unprivileged operation.
+The direct-HCI wake backend is stdlib-only too, but requires privileged
+raw-HCI access ([docs/wake.md](docs/wake.md) explains the privilege tiers).
 
 ## Scope
 
@@ -74,16 +84,22 @@ required (an optional scanner-app shortcut is noted in
   payload must be complete, why the sender does not matter
 - [docs/advertisement.md](docs/advertisement.md) — the 31-byte press
   fingerprint byte by byte, counter chain semantics, HCI command reference
-- [docs/wake.md](docs/wake.md) — the wake tool, counter sweep semantics,
-  timing, verification
+- [docs/wake.md](docs/wake.md) — both wake backends (D-Bus, direct HCI),
+  counter sweep semantics, timing, verification
+- [docs/experiment-dbus-advertising.md](docs/experiment-dbus-advertising.md) —
+  validation record of the D-Bus backend: on-air ground truth, BlueZ
+  integration notes, debugging notes
 - [docs/sleep.md](docs/sleep.md) — the port-9005 control channel and the
   power-off macro, boot-timing trap, full hands-free power cycle
 - [docs/portability.md](docs/portability.md) — what is per-unit vs
   model-constant; setup for a new unit without any forensics
 - [docs/monitoring-and-troubleshooting.md](docs/monitoring-and-troubleshooting.md) —
   verifying what goes on air, symptom → cause → fix table, hard-won traps
-- [tools/](tools/) — `jmgo_wake.py`, `jmgo_sleep.py`, `jmgo_status.py`
-  (stdlib-only Python ≥ 3.11, configured via `config.toml`)
+- [tools/](tools/) — four tools (Python ≥ 3.11, configured via `config.toml`):
+  `jmgo_wake_dbus.py` (wake via BlueZ D-Bus — **no root**, needs `jeepney`),
+  `jmgo_wake.py` (wake via direct HCI — stdlib-only, byte-exact, needs
+  privileges), `jmgo_sleep.py` (power off over port 9005) and
+  `jmgo_status.py` (ping + port-9005 check) — the last two stdlib-only
 
 ## Related projects & how this differs
 

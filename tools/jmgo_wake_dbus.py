@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""EXPERIMENTAL: wake a JMGO projector via BlueZ's D-Bus advertising API.
+"""Wake a JMGO projector via BlueZ's D-Bus advertising API — no root needed.
 
-Unprivileged alternative to the proven raw-HCI backend (tools/jmgo_wake.py):
-instead of `sudo -n hcitool cmd`, the press fingerprint is advertised through
-BlueZ's org.bluez.LEAdvertisement1 API on the system bus, using jeepney
-(pure-Python D-Bus client, blocking I/O — no GLib, no asyncio).
+The unprivileged wake backend: instead of raw HCI commands (`sudo -n hcitool
+cmd`), the press fingerprint is advertised through BlueZ's
+org.bluez.LEAdvertisement1 API on the system bus, using jeepney (pure-Python
+D-Bus client, blocking I/O — no GLib, no asyncio). Requirements: bluetoothd
+running, adapter powered, `pip install jeepney`.
 
-This backend is NOT byte-exact on the air: BlueZ owns the flags byte and the
-AD-structure layout, so it emits General Discoverable (0x06) where the real
-remote emits Limited Discoverable (0x05), and composes the structures itself.
-Whether the beamer's host-side acceptance gate tolerates that is exactly what
-this experiment tests — run it with `sudo btmon` in parallel and compare.
+On-air composition is owned by BlueZ, not this script — validated on the
+reference unit (2026-12-19): the kernel composed Flags 0x05, matching the
+real remote exactly, and the beamer accepted BlueZ's structure order, which
+differs from the clone's (Appearance → UUIDs → MFG there). Proven as a
+single-press wake and as a full hands-free sleep → wake cycle. For byte-exact
+payload control, use the direct-HCI backend (tools/jmgo_wake.py) instead —
+it requires privileged raw-HCI access (CAP_NET_ADMIN).
 
-Status: experiment branch `experiment/dbus-advertising`, not merged. Counter
-chain, state-file semantics, payload constants and the TCP 9005 success probe
-are shared with the proven tool and imported from it (this file only replaces
-the transport layer).
+Both backends share the counter chain, state file, TCP 9005 success probe and
+config keys: counter/state/probe helpers are imported from jmgo_wake (this
+file replaces only the transport layer).
 
 Transport detail that cost a debugging session (see
 docs/experiment-dbus-advertising.md): BlueZ's RegisterAdvertisement drives a
@@ -25,13 +27,13 @@ InterfacesAdded/Properties queries to be answered before it builds the
 advertisement and replies. This tool therefore serves the ObjectManager tree
 and emits InterfacesAdded itself, per press.
 
-Docs: docs/experiment-dbus-advertising.md (method, observation checklist,
-results table) and docs/wake.md, section "Privileges", Tier 3 (why there is
-no unprivileged default).
+Docs: docs/wake.md (both backends, config, counter chain) and
+docs/experiment-dbus-advertising.md (validation record, on-air ground truth,
+debugging notes).
 
-Requires: jeepney (`pip install jeepney`) — the one experimental dependency;
-the default backend is stdlib-only. BlueZ >= 5.65 for MinInterval/MaxInterval
-in milliseconds (the reference Pi runs 5.82).
+Requires: jeepney (`pip install jeepney`) — the one dependency of this
+backend. BlueZ >= 5.65 for MinInterval/MaxInterval in milliseconds (the
+reference Pi runs 5.82).
 """
 
 import argparse
@@ -76,11 +78,11 @@ def fail(message):
 def banner():
     print("""\
 ======================================================================
-EXPERIMENTAL — unvalidated D-Bus advertising backend (jeepney).
-The on-air payload is NOT byte-identical to the proven clone:
-BlueZ controls the flags byte and AD-structure layout (0x06 vs 0x05).
-See docs/experiment-dbus-advertising.md; the proven default is
-tools/jmgo_wake.py (raw HCI via sudo -n hcitool cmd).
+D-Bus advertising backend — wake WITHOUT root privileges.
+On-air payload is composed by BlueZ (validated on the reference unit:
+docs/experiment-dbus-advertising.md). For a byte-exact clone you need
+the direct-HCI backend (tools/jmgo_wake.py), which requires
+privileged raw-HCI access (CAP_NET_ADMIN).
 ======================================================================""",
           file=sys.stderr)
 
@@ -91,8 +93,8 @@ def parse_args(argv=None):
         usage="%(prog)s [-h] [--config PATH] [--mac MAC] [--ip IP] [--state PATH] "
               "[--max-presses N] [--interval SECONDS] [--adapter NAME] [--once] "
               "[--dry-run]",
-        description="EXPERIMENTAL unprivileged wake via BlueZ D-Bus advertising; "
-                    "see docs/experiment-dbus-advertising.md.",
+        description="Wake a JMGO projector from deep standby via BlueZ D-Bus "
+                    "advertising — unprivileged (no root). See docs/wake.md.",
     )
     parser.add_argument("--config", metavar="PATH", type=Path,
                         help=f"config file (default: {DEFAULT_CONFIG})")
@@ -166,8 +168,9 @@ def _load_jeepney():
                              MessageType, new_error, new_method_call,
                              new_method_return, new_signal)
     except ImportError:
-        fail("jeepney is missing — pip install jeepney (experimental dependency; "
-             "the default backend tools/jmgo_wake.py is stdlib-only)")
+        fail("jeepney is missing — pip install jeepney (the one dependency of "
+             "this backend; the direct-HCI backend tools/jmgo_wake.py is "
+             "stdlib-only)")
 
 
 def open_system_bus():
@@ -478,9 +481,10 @@ def main(argv=None):
         return 130
 
     print(f"\nno wake after {max_presses} presses — giving up.", flush=True)
-    print("This is the EXPERIMENTAL backend: first compare btmon's on-air "
-          "output against the proven 31 bytes (docs/experiment-dbus-advertising.md). "
-          "Delete the state file to force a full counter sweep.")
+    print("See docs/wake.md (backends) and docs/experiment-dbus-advertising.md "
+          "(validation record, debugging notes). The beamer needs a ~60-85 s "
+          "settling window after sleep; delete the state file to force a "
+          "full counter sweep.")
     return 1
 
 

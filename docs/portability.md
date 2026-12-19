@@ -9,7 +9,7 @@ captured knowledge.**
 | Ingredient | Class | Notes |
 |---|---|---|
 | Beamer's Bluetooth address | **per-unit parameter** | the only thing the chip's wake filter checks besides the company id; obtained in step 1 below |
-| Counter chain position | **per-unit, self-discovering** | single byte; the wake tool sweeps it automatically on first run |
+| Counter chain position | **per-unit, self-discovering** | single byte; both wake backends sweep it automatically on first run |
 | Advertisement layout (flags `0x05`, appearance `0x0180`, HID `0x1812`, MFG cid `0x0046`) | model constant | standard BLE identity structures of an HID remote |
 | MFG trailing constants `FF FF FF FF` + `CRKTM` (byte-reversed `MTKRC`) | model constant | MediaTek Remote Control signature; required in practice (zeroed payloads were rejected), not secret |
 | Port-9005 key frames | **public protocol** | byte-identical to the open-source JMGO control projects (`akantifirst/JMGO-MQTT-Remote`, `monotykamary/jmgo-controller`) |
@@ -34,12 +34,14 @@ captured knowledge.**
 
    Copy `config.example.toml` to `config.toml` and put the address into
    `[beamer] mac` **in device order, exactly as `bluetoothctl devices` shows
-   it** — the wake tool converts to wire order itself. Note the beamer's LAN
-   IP for the sleep path. (A plain `hcitool scan` inquiry often finds
-   nothing — the pairing route is the reliable one.)
+   it** — both wake backends convert to wire order themselves. Note the
+   beamer's LAN IP for the sleep path. (A plain `hcitool scan` inquiry often
+   finds nothing — the pairing route is the reliable one.)
 
 2. **Let the counter sweep discover itself.** Run the wake tool once
-   (`python3 tools/jmgo_wake.py`); the first run sweeps upward through all
+   (`python3 tools/jmgo_wake_dbus.py` — the default, no root needed; the
+   direct-HCI `tools/jmgo_wake.py` works the same given privileges, see
+   [wake.md](wake.md)); the first run sweeps upward through all
    256 counter values (~12 min worst case) and persists the accepted value.
    Subsequent wakes start one past it. Alternatively read a single press of
    the physical remote in any BLE scanner app (first byte of the `0x0046`
@@ -55,10 +57,11 @@ keys.
 
 ## Hardware requirements
 
-- **Wake:** any Linux box whose Bluetooth stack can issue raw HCI commands
-  (`hcitool cmd`) with a controller that accepts public-address ADV_IND
-  advertising at a fixed 20 ms interval. Validated on a Raspberry Pi 4's
-  Cypress CYW43455.
+- **Wake:** any Linux box with BlueZ ≥ 5.65 for the default D-Bus backend
+  (unprivileged); the direct-HCI alternative needs raw-HCI access
+  (`hcitool cmd` + privileges). Either way the controller must accept
+  public-address ADV_IND advertising at a fixed 20 ms interval. Validated on
+  a Raspberry Pi 4's Cypress CYW43455.
 - **Sleep:** any machine on the same network as the beamer (the 9005 channel
   is plain TCP).
 - Both roles were filled by one Raspberry Pi in the reference setup.

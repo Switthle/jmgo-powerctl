@@ -76,6 +76,8 @@ deep standby ──(~60–85 s settle)──▶ filter armed ──(BLE press, d
 ```
 
 Sleep, wait ~90 s (settling window plus margin) for the wake filter to arm,
-then run the wake tool. The
+then run the wake tool — `python3 tools/jmgo_wake_dbus.py` (D-Bus backend,
+no root; or `tools/jmgo_wake.py` given privileges, see
+[wake.md](wake.md)). The
 result is a fully unattended power cycle — validated end-to-end on the
 reference setup.

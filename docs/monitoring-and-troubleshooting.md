@@ -44,6 +44,11 @@ What to look for during a wake:
   (Flags 0x05, Appearance Remote Control, HID service UUID, MediaTek company
   data) — a handy visual check that the payload is complete.
 
+Under the **D-Bus wake backend**, btmon shows a different flow — the MGMT
+Add-Advertising command with kernel-composed flags instead of the raw HCI
+sequence; the on-air ground truth for that path is recorded in
+[experiment-dbus-advertising.md](experiment-dbus-advertising.md).
+
 There is no adapter-identity bookkeeping any more: the burst uses the
 adapter's own address, so `hciconfig` / `Read BD_ADDR` checks are only
 relevant to the (unnecessary) spoofing route.
@@ -79,6 +84,9 @@ wake-success signal (a resume without completion opens nothing).
 | Beamer deaf even to the real remote | deep standby state wedged | let it settle (~1 min); worst case unplug from mains ~10 s — validated as the reset of last resort |
 | `hcitool cmd` hangs the whole script | adapter mid-restart | call with output redirected and after a settle delay; avoid running HCI commands concurrently with bluetoothd restarts |
 | `sudo -n hcitool` fails (permission denied / a password is demanded) | no passwordless-sudo rule for `hcitool` | add the sudoers drop-in from [wake.md](wake.md) (Tier 1) or apply the `setcap` alternative (Tier 2) |
+| D-Bus wake: `org.bluez is not on the system bus` | bluetoothd not running | `systemctl status bluetooth`; start it, verify the adapter is powered |
+| D-Bus wake: `org.bluez.Error.NotReady` | adapter down | `bluetoothctl power on` (may need a privileged session once) |
+| D-Bus wake: `org.bluez.Error.NotPermitted` | advertising-instance limit reached / stale registration | restart bluetoothd to clear stale instances |
 
 ## Safety notes
 
