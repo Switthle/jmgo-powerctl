@@ -1,0 +1,26 @@
+# jmgo-powerctl configuration
+# Copy to config.toml and fill in your beamer's values.
+
+[beamer]
+# Bluetooth address of the beamer as shown by `bluetoothctl devices`
+# (device order, e.g. 12:34:56:78:9A:BC). The wake tool converts it to
+# wire order for the advertisement payload.
+mac = "12:34:56:78:9A:BC"
+
+# IP address of the beamer on your LAN (sleep path and status checks).
+ip = "192.0.2.50"
+
+# Control port for the sleep and status tools (defaults to 9005).
+# port = 9005
+
+[wake]
+# Persists the last accepted counter across runs, so subsequent wakes
+# continue the chain instead of sweeping.
+state_path = "~/.cache/jmgo-powerctl/wake-counter"
+
+# Maximum presses per invocation (300 covers the ~60–85 s settling
+# window plus a full 256-value counter sweep with margin).
+max_presses = 300
+
+# Advertise duration per press in seconds (defaults to 1.2).
+# interval = 1.2
